@@ -1,0 +1,14 @@
+# Результаты сборки и временные файлы .NET.
+bin/
+obj/
+
+# Локальная база SQLite и её служебные файлы.
+audio.db
+audio.db-shm
+audio.db-wal
+audio.db-journal
+
+# Локальные настройки среды разработки.
+.vs/
+*.user
+*.suo

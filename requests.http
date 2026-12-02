@@ -1,0 +1,45 @@
+### Скопируйте JWT из ответа на запрос «Вход» и вставьте вместо заглушки.
+@jwt = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6InN0dWRlbnQxNSIsImV4cCI6MTc5NjIzNzAwMiwiaXNzIjoiQXVkaW9BcGkiLCJhdWQiOiJBdWRpb0FwaVVzZXJzIn0.WslPf_HgnBm0AVr0TQ-81CUFQPhDrvZjy9GJSE3tKhU
+@baseUrl = http://localhost:5000
+
+### Регистрация. Имя должно быть уникальным, пароль — от 8 символов.
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "username": "student15",
+  "password": "student123"
+}
+
+### Вход. Скопируйте поле token из ответа в переменную @jwt в начале файла.
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "student15",
+  "password": "student123"
+}
+
+### Загрузка аудио. Положите song.mp3 рядом с этим файлом или измените путь ниже.
+POST {{baseUrl}}/api/audio
+Authorization: Bearer {{jwt}}
+Content-Type: multipart/form-data; boundary=audio-boundary
+
+--audio-boundary
+Content-Disposition: form-data; name="file"; filename="song.mp3"
+Content-Type: audio/mpeg
+
+< ./song.mp3
+--audio-boundary--
+
+### Список файлов текущего пользователя.
+GET {{baseUrl}}/api/audio
+Authorization: Bearer {{jwt}}
+
+### Имена пользователей и названия их файлов (INNER JOIN).
+GET {{baseUrl}}/api/audio/users-files
+Authorization: Bearer {{jwt}}
+
+### Количество файлов каждого пользователя (LEFT JOIN).
+GET {{baseUrl}}/api/audio/users-count
+Authorization: Bearer {{jwt}}
