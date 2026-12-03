@@ -1,44 +1,42 @@
-using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace AudioApi;
 
-// Настройка подключения и создание таблиц находятся в одном месте.
-public class Database
+// Контекст сопоставлен с существующими таблицами SQLite.
+public class Database(DbContextOptions<Database> options) : DbContext(options)
 {
-    private const string ConnectionString = "Data Source=audio.db";
+    public DbSet<AudioUser> Users => Set<AudioUser>();
+    public DbSet<AudioFile> AudioFiles => Set<AudioFile>();
 
-    // Вызывающий код отвечает за закрытие соединения через using / await using.
-    public SqliteConnection CreateConnection() => new(ConnectionString);
-
-    public void Initialize()
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        using var connection = CreateConnection();
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS Users (
-                Username TEXT PRIMARY KEY NOT NULL,
-                PasswordHash TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS AudioFiles (
-                Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                UserId TEXT NOT NULL,
-                FileName TEXT NOT NULL,
-                ContentType TEXT NOT NULL,
-                Content BLOB NOT NULL,
-                UploadedAt TEXT NOT NULL
-            );
-            """;
-        command.ExecuteNonQuery();
+        modelBuilder.Entity<AudioUser>().HasKey(user => user.Username);
+        modelBuilder.Entity<AudioUser>().Property(user => user.Username).ValueGeneratedNever();
     }
+}
+
+public class AudioUser
+{
+    public string Username { get; set; } = null!;
+    public string PasswordHash { get; set; } = null!;
+}
+
+public class AudioFile
+{
+    public long Id { get; set; }
+    public string UserId { get; set; } = null!;
+    public string FileName { get; set; } = null!;
+    public string ContentType { get; set; } = null!;
+    public byte[] Content { get; set; } = null!;
+    public string UploadedAt { get; set; } = null!;
+    public string Author { get; set; } = null!;
 }
 
 public static class DatabaseConfiguration
 {
     public static IServiceCollection AddDatabase(this IServiceCollection services)
     {
-        // Сам класс настроек общий, но каждое обращение создаёт своё соединение.
-        services.AddSingleton<Database>();
+        services.AddDbContext<Database>(options => options.UseSqlite("Data Source=audio.db"));
         return services;
     }
 }

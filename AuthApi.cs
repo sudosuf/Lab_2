@@ -1,58 +1,61 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace AudioApi;
 
-// Здесь находятся оба адреса, связанные с пользователем и авторизацией.
-public static class AuthApi
+// Здесь находятся адреса регистрации и авторизации пользователей.
+[ApiController]
+[Route("api/[controller]")]
+public class AuthController : ControllerBase
 {
-    public static void MapEndpoints(WebApplication app)
+    private static readonly PasswordHasher<string> PasswordHasher = new();
+
+    // Регистрация: сохраняем имя и хеш пароля, но не сам пароль.
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] LoginRequest request, [FromServices] Database database)
     {
-        // PasswordHasher использует PBKDF2 и случайную соль.
-        var passwordHasher = new PasswordHasher<string>();
+        if (string.IsNullOrWhiteSpace(request.Username) || request.Username.Length > 100 ||
+            request.Username != request.Username.Trim())
+            return BadRequest("Имя пользователя должно быть непустым, не длиннее 100 символов и без пробелов по краям.");
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8 || request.Password.Length > 100)
+            return BadRequest("Пароль должен содержать от 8 до 100 символов.");
 
-        // Регистрация: сохраняем имя и хеш пароля, но не сам пароль.
-        app.MapPost("/api/auth/register", async (LoginRequest request, Database database) =>
+        var passwordHash = PasswordHasher.HashPassword(request.Username, request.Password);
+        database.Users.Add(new AudioUser { Username = request.Username, PasswordHash = passwordHash });
+        try
         {
-            if (string.IsNullOrWhiteSpace(request.Username) || request.Username.Length > 100 ||
-                request.Username != request.Username.Trim())
-                return Results.BadRequest("Имя пользователя должно быть непустым, не длиннее 100 символов и без пробелов по краям.");
-            if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8 || request.Password.Length > 100)
-                return Results.BadRequest("Пароль должен содержать от 8 до 100 символов.");
-
-            var passwordHash = passwordHasher.HashPassword(request.Username, request.Password);
-            await using var connection = database.CreateConnection();
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            // PRIMARY KEY защищает от дублирования даже при одновременных запросах.
-            command.CommandText = "INSERT OR IGNORE INTO Users (Username, PasswordHash) VALUES ($username, $hash);";
-            command.Parameters.AddWithValue("$username", request.Username);
-            command.Parameters.AddWithValue("$hash", passwordHash);
-            if (await command.ExecuteNonQueryAsync() == 0)
-                return Results.Conflict("Такое имя пользователя уже занято.");
-
-            return Results.Ok(new { message = "Пользователь зарегистрирован." });
-        });
-
-        // При входе ищем хеш в базе и сравниваем с введённым паролем.
-        app.MapPost("/api/auth/login", async (LoginRequest request, Database database, JwtService jwtService) =>
+            await database.SaveChangesAsync();
+        }
+        // Первичный ключ защищает и от одновременной регистрации одного имени.
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteExtendedErrorCode: 1555 or 2067 })
         {
-            if (string.IsNullOrEmpty(request.Username) || string.IsNullOrEmpty(request.Password) ||
-                request.Username.Length > 100 || request.Password.Length > 100)
-                return Results.Unauthorized();
+            return Conflict("Такое имя пользователя уже занято.");
+        }
 
-            await using var connection = database.CreateConnection();
-            await connection.OpenAsync();
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT PasswordHash FROM Users WHERE Username = $username;";
-            command.Parameters.AddWithValue("$username", request.Username);
-            var passwordHash = await command.ExecuteScalarAsync() as string;
-            if (passwordHash is null || passwordHasher.VerifyHashedPassword(request.Username, passwordHash, request.Password)
-                == PasswordVerificationResult.Failed)
-                return Results.Unauthorized();
+        return Ok(new { message = "Пользователь зарегистрирован." });
+    }
 
-            var result = jwtService.CreateToken(request.Username);
-            return Results.Ok(new { token = result.Token, expiresAtUtc = result.ExpiresAtUtc });
-        });
+    // При входе ищем хеш в базе и сравниваем с введённым паролем.
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, [FromServices] Database database,
+        [FromServices] JwtService jwtService)
+    {
+        if (string.IsNullOrEmpty(request.Username) || string.IsNullOrEmpty(request.Password) ||
+            request.Username.Length > 100 || request.Password.Length > 100)
+            return Unauthorized();
+
+        var passwordHash = await database.Users
+            .Where(user => user.Username == request.Username)
+            .Select(user => user.PasswordHash)
+            .FirstOrDefaultAsync();
+        if (passwordHash is null || PasswordHasher.VerifyHashedPassword(request.Username, passwordHash, request.Password)
+            == PasswordVerificationResult.Failed)
+            return Unauthorized();
+
+        var result = jwtService.CreateToken(request.Username);
+        return Ok(new { token = result.Token, expiresAtUtc = result.ExpiresAtUtc });
     }
 }
 

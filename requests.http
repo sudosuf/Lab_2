@@ -1,45 +1,55 @@
-### Скопируйте JWT из ответа на запрос «Вход» и вставьте вместо заглушки.
-@jwt = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6InN0dWRlbnQxNSIsImV4cCI6MTc5NjIzNzAwMiwiaXNzIjoiQXVkaW9BcGkiLCJhdWQiOiJBdWRpb0FwaVVzZXJzIn0.WslPf_HgnBm0AVr0TQ-81CUFQPhDrvZjy9GJSE3tKhU
-@baseUrl = http://localhost:5000
+### Сначала выполните регистрацию (если пользователь ещё не создан), затем вход.
+### REST Client подставит токен из ответа на запрос login автоматически.
+@jwt = {{login.response.body.$.token}}
+@baseUrl = http://localhost:8080
+
+@author = GolikovVV
+@username = student15
+@password = student123
 
 ### Регистрация. Имя должно быть уникальным, пароль — от 8 символов.
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
 {
-  "username": "student15",
-  "password": "student123"
+  "username": "{{username}}",
+  "password": "{{password}}"
 }
 
-### Вход. Скопируйте поле token из ответа в переменную @jwt в начале файла.
+### Вход. Выполните этот запрос перед запросами к аудио.
+# @name login
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
 
 {
-  "username": "student15",
-  "password": "student123"
+  "username": "{{username}}",
+  "password": "{{password}}"
 }
 
-### Загрузка аудио. Положите song.mp3 рядом с этим файлом или измените путь ниже.
-POST {{baseUrl}}/api/audio
+### Загрузка аудио: multipart-поля author и audio, файл не больше 10 МБ.
+POST {{baseUrl}}/api/audio/audio
 Authorization: Bearer {{jwt}}
 Content-Type: multipart/form-data; boundary=audio-boundary
 
 --audio-boundary
-Content-Disposition: form-data; name="file"; filename="song.mp3"
+Content-Disposition: form-data; name="author"
+
+{{author}}
+--audio-boundary
+Content-Disposition: form-data; name="audio"; filename="test.mp3"
 Content-Type: audio/mpeg
 
 < ./song.mp3
 --audio-boundary--
 
 ### Список файлов текущего пользователя.
-GET {{baseUrl}}/api/audio
+GET {{baseUrl}}/api/audio/audio
 Authorization: Bearer {{jwt}}
 
 ### Имена пользователей и названия их файлов (INNER JOIN).
 GET {{baseUrl}}/api/audio/users-files
 Authorization: Bearer {{jwt}}
 
-### Количество файлов каждого пользователя (LEFT JOIN).
+### Количество файлов каждого пользователя.
 GET {{baseUrl}}/api/audio/users-count
 Authorization: Bearer {{jwt}}
