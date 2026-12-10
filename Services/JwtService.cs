@@ -1,10 +1,11 @@
 using System.IdentityModel.Tokens.Jwt;
+using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 
-namespace AudioApi;
+namespace Audio;
 
 // Сервис создаёт токен после успешной проверки пароля.
 public class JwtService
@@ -15,12 +16,15 @@ public class JwtService
 
     public JwtService(IConfiguration configuration)
     {
-        // В реальном приложении ключ нужно хранить вне репозитория.
+        // Загружаем ключ для шифрования
         var key = configuration["Jwt:Key"] ?? throw new InvalidOperationException("Не задан Jwt:Key");
-        signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+        var keyBytes = Encoding.UTF8.GetBytes(key);
+        if (keyBytes.Length < 32)
+            throw new InvalidOperationException("Jwt:Key должен содержать не менее 32 байт в кодировке UTF-8 для HS256.");
+        signingKey = new SymmetricSecurityKey(keyBytes);
     }
 
-    public SymmetricSecurityKey SigningKey => signingKey;
+    public SymmetricSecurityKey SigningKey => signingKey; //Обертка для ключа шифрования
 
     public (string Token, DateTime ExpiresAtUtc) CreateToken(string username)
     {
@@ -54,7 +58,7 @@ public static class JwtConfiguration
                     ValidateAudience = true,
                     ValidAudience = JwtService.Audience,
                     ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = jwtService.SigningKey,
+                    IssuerSigningKey = jwtService.SigningKey, //Шифруем ключем
                     ValidateLifetime = true,
                     ClockSkew = TimeSpan.Zero
                 };
