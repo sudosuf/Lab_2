@@ -1,6 +1,7 @@
 ### Сначала выполните регистрацию (если пользователь ещё не создан), затем вход.
 ### REST Client подставит токен из ответа на запрос login автоматически.
-@jwt = {{login.response.body.$.token}}
+###{{login.response.body.$.token}}
+@jwt = ""
 @baseUrl = http://localhost:5000
 
 @author = GolikovVV

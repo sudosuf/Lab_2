@@ -6,7 +6,25 @@ namespace Audio;
 // Класс Для работы с базой данных.
 public class Database(AudioDbContext context)
 {
-    public void Initialize() => context.Database.EnsureCreated();
+    public void Initialize()
+    {
+        context.Database.EnsureCreated();
+        // EnsureCreated не изменяет существующую базу: добавляем колонку без потери данных.
+        using var connection = new SqliteConnection(context.Database.GetConnectionString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA table_info(AudioFiles)";
+        using var reader = command.ExecuteReader();
+        var hasUpdatedAt = false;
+        while (reader.Read())
+            hasUpdatedAt |= reader.GetString(1) == "UpdatedAt";
+        reader.Close();
+        if (!hasUpdatedAt)
+        {
+            command.CommandText = "ALTER TABLE AudioFiles ADD COLUMN UpdatedAt TEXT NULL";
+            command.ExecuteNonQuery();
+        }
+    }
 
     // Регестрация пользователя в базе
     public async Task<bool> AddUserAsync(string username, string passwordHash)
@@ -52,8 +70,31 @@ public class Database(AudioDbContext context)
         .Where(file => file.UserId == userId)
         .OrderByDescending(file => file.Id)
         .Select(file => new AudioInfo(file.Id, file.FileName, file.ContentType,
-            file.Content.Length, file.UploadedAt, file.Author))
+            file.Content.Length, file.UploadedAt, file.Author, file.UpdatedAt ?? file.UploadedAt))
         .ToListAsync();
+
+    // Получаем содержимое только того файла, который принадлежит пользователю.
+    public Task<AudioFile?> GetAudioFileAsync(long id, string userId) => context.AudioFiles
+        .AsNoTracking()
+        .FirstOrDefaultAsync(file => file.Id == id && file.UserId == userId);
+
+    
+    public async Task<bool> UpdateAudioAsync(long id, string userId, string name, IFormFile? replacement)
+    {
+        var audio = await context.AudioFiles.FirstOrDefaultAsync(file => file.Id == id && file.UserId == userId);
+        if (audio is null) return false;
+        audio.FileName = name;
+        if (replacement is not null)
+        {
+            await using var stream = new MemoryStream();
+            await replacement.CopyToAsync(stream);
+            audio.Content = stream.ToArray();
+            audio.ContentType = replacement.ContentType;
+        }
+        audio.UpdatedAt = DateTime.UtcNow.ToString("O");
+        await context.SaveChangesAsync();
+        return true;
+    }
 
     // Получаем список пользователей с их загруженными аудио
     public Task<List<UserFileInfo>> GetUsersFilesAsync() =>
@@ -68,7 +109,13 @@ public class Database(AudioDbContext context)
         .Select(user => new UserFileCount(user.Username,
             context.AudioFiles.LongCount(file => file.UserId == user.Username)))
         .ToListAsync();
+
+    // Удаляем запись вместе с содержимым аудио только у её владельца.
+    public async Task<bool> DeleteAudioAsync(long id, string userId) =>
+        await context.AudioFiles.Where(file => file.Id == id && file.UserId == userId).ExecuteDeleteAsync() > 0;
+
 }
+
 
 public record UserFileInfo(string Username, string FileName);
 public record UserFileCount(string Username, long FileCount);
@@ -83,32 +130,5 @@ public class AudioDbContext(DbContextOptions<AudioDbContext> options) : DbContex
     {
         modelBuilder.Entity<AudioUser>().HasKey(user => user.Username);
         modelBuilder.Entity<AudioUser>().Property(user => user.Username).ValueGeneratedNever();
-    }
-}
-
-public class AudioUser
-{
-    public string Username { get; set; } = null!;
-    public string PasswordHash { get; set; } = null!;
-}
-
-public class AudioFile
-{
-    public long Id { get; set; }
-    public string UserId { get; set; } = null!;
-    public string FileName { get; set; } = null!;
-    public string ContentType { get; set; } = null!;
-    public byte[] Content { get; set; } = null!;
-    public string UploadedAt { get; set; } = null!;
-    public string Author { get; set; } = null!;
-}
-
-public static class DatabaseConfiguration
-{
-    public static IServiceCollection AddDatabase(this IServiceCollection services)
-    {
-        services.AddDbContext<AudioDbContext>(options => options.UseSqlite("Data Source=audio.db"));
-        services.AddScoped<Database>();
-        return services;
     }
 }
