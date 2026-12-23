@@ -2,6 +2,16 @@
 
 Лабораторная работа № 2
 
+## Структура проекта
+
+- `Controllers/` — HTTP-эндпоинты авторизации и работы с аудио.
+- `Models/` — модели пользователей, файлов, запросов и ответов.
+- `Services/` — бизнес-логика и работа с JWT.
+- `Data/` — контекст Entity Framework Core, запросы к SQLite и регистрация базы.
+- `Program.cs` — настройка и запуск приложения.
+
+Это API без серверных представлений: интерфейс находится в Angular-проекте `LAB_3`, поэтому папка `Views` не используется.
+
 ## Запуск
 
 Нужен .NET SDK 10 и доступ к NuGet для установки зависимостей.
@@ -25,7 +35,7 @@ curl -X POST http://localhost:5000/api/auth/register \
   -d '{"username":"student","password":"student123"}'
 ```
 
-Имя должно быть непустым, не длиннее 100 символов и без пробелов по краям; пароль — от 8 до 100 символов. Имена различаются с учётом регистра. При повторной регистрации того же имени сервер вернёт `409 Conflict`.
+Имя и пароль должны быть непустыми; пароль должен содержать не менее 8 символов. Имена различаются с учётом регистра. При повторной регистрации того же имени сервер вернёт `409 Conflict`. При входе длина имени и пароля ограничена 100 символами.
 
 2. Получите токен с теми же данными:
 
@@ -37,18 +47,23 @@ curl -X POST http://localhost:5000/api/auth/login \
 
 В ответе будет `token` и время его окончания `expiresAtUtc`.
 
+```bash
+TOKEN='вставьте_токен_сюда'
+```
+
 3. Загрузите файл. Вместо `song.mp3` укажите путь к своему файлу:
 
 ```bash
-curl -X POST http://localhost:5000/api/audio \
+curl -X POST http://localhost:5000/api/audio/audio \
   -H "Authorization: Bearer $TOKEN" \
-  -F 'file=@song.mp3;type=audio/mpeg'
+  -F 'author=student' \
+  -F 'audio=@song.mp3;type=audio/mpeg'
 ```
 
 4. Получите список своих файлов:
 
 ```bash
-curl http://localhost:5000/api/audio -H "Authorization: Bearer $TOKEN"
+curl http://localhost:5000/api/audio/audio -H "Authorization: Bearer $TOKEN"
 ```
 
 Вернётся JSON-массив с идентификатором, именем, типом, размером в байтах и временем загрузки. Файлы другого пользователя в нём не появятся. Без токена или с истёкшим токеном API вернёт `401`.
@@ -67,7 +82,9 @@ curl http://localhost:5000/api/audio/users-files -H "Authorization: Bearer $TOKE
 curl http://localhost:5000/api/audio/users-count -H "Authorization: Bearer $TOKEN"
 ```
 
-Запрос использует `LEFT JOIN` и `GROUP BY`: каждый элемент содержит `username` и `fileCount`. Для пользователя без файлов количество равно нулю.
+Каждый элемент содержит `username` и `fileCount`. Для пользователя без файлов количество равно нулю.
+
+Действующий токен также позволяет редактировать (`PUT /api/audio/audio/{id}`), скачивать (`GET /api/audio/audio/{id}/download`) и удалять (`DELETE /api/audio/audio/{id}`) только собственные файлы.
 
 ## Как это работает и ограничения
 
